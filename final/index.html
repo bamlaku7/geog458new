@@ -65,8 +65,8 @@
   <aside id="sidebar">
     <h1>Smoke Days in the Puget Sound</h1>
     <p class="byline">By Bamlaku Asmare · GEOG 458, University of Washington · Final project</p>
-    <p>How often does the air reach unhealthy levels for sensitive people? Each county is shaded by its number of days with fine particle pollution (PM2.5) of 35.5 µg/m³ or more at any monitor, from 2015 to 2025. The starting view is 2020, the year of the September smoke event.</p>
-    <p class="muted">Press play or drag the year slider. Hover a county or a monitor for details, click a county to pin it, or click a bar to jump to that year. Click empty map space to go back to all four counties.</p>
+    <p>This map depicts how many times per year the air reached unhealthy levels for sensitive groups. Each county is shaded according to its number of unhealthy days from 2015 to 2025. The day is considered unhealthy if any monitor in the county records 35.5 µg/m³ or higher levels. The level measures the concentration of particulate matter PM2.5. The map starts in 2020, the year when the region faced smoke pollution in September.</p>
+    <p class="muted">Click play button or use the slider above to move through years. Hover over the county or monitor to reveal information. Click on the county to pin it down, or click on the bar to navigate to the year of your interest. Click on an empty part of the map to go back to all four counties.</p>
     <div id="county-buttons" role="group" aria-label="Choose a county"></div>
 
     <div aria-live="polite">
@@ -83,7 +83,7 @@
 
     <h3 id="daily-title">Daily PM2.5 in 2020</h3>
     <div class="chart" id="daily-chart"></div>
-    <p class="note" id="daily-note">Highest reading at any monitor each day. Move across the chart to read a day.</p>
+    <p class="note" id="daily-note">The chart displays the maximum daily reading of any monitor. Move along it to see the reading for the particular day.</p>
 
     <h3>Highest day on the monitors</h3>
     <div id="inset" aria-label="Small map of monitors on the highest day"></div>
@@ -91,8 +91,8 @@
     <div class="aqi-row" id="aqi-row"></div>
 
     <h3>About the data</h3>
-    <p class="note">Source: U.S. EPA AirData, daily PM2.5 (parameter 88101), 24-hour values, 2015 to 2025. County boundaries: WAcounties.geojson from the GEOG 458 Lab 6 data. A county day counts as unhealthy when any monitor in the county reads 35.5 µg/m³ or more, where EPA's "unhealthy for sensitive groups" category begins (EPA, 2024).</p>
-    <p class="note">Limits: the region has roughly a dozen monitors, and many measure every third day, so a county value reflects only the monitors inside it and misses days nobody measured. Kitsap County has one monitor. Monitors open and close over the years, so year to year changes can come from the network and not only the air. About four in five unhealthy county days fall between July and October, the wildfire smoke season. The rest, mostly in winter, can come from other sources such as wood smoke or stagnant air, and the data cannot tell them apart. This page is not an air quality forecast.</p>
+    <p class="note">The air quality data are taken from the U.S. EPA. It features the daily PM2.5 readings for 2015 to 2025. The county borders are taken from Lab 6 dataset. 35.5 µg/m³ is considered the air unhealthy for sensitive groups by the EPA (2024).</p>
+    <p class="note">There are about a dozen of monitors in the region, but most of them take the readings each third day. Only the monitors located within the borders of the county are counted, therefore there are no data points for the days when no readings were taken. There is only one monitor in Kitsap County. Monitors can open and close throughout the years, therefore any change from year to year might be due to the monitors themselves rather than air pollution. 80% of unhealthy days happen between July and October during wildfire smoke season. The rest happens in winter and might be caused by wood smoke or still air. Data do not distinguish. This page features the historical data, not the predictions.</p>
     <p id="status" class="muted" role="status">Loading map and data…</p>
   </aside>
 
@@ -419,7 +419,7 @@
         + (p.v >= THRESH ? ' (unhealthy for sensitive groups or worse)' : '');
     }).on('mouseleave', () => {
       cross.style('display', 'none');
-      document.getElementById('daily-note').textContent = 'Highest reading at any monitor each day. Move across the chart to read a day.';
+      document.getElementById('daily-note').textContent = 'The chart displays the maximum daily reading of any monitor. Move along it to see the reading for the particular day.';
     });
     function drawDaily(key) {
       const y = state.year, series = stats[key].daily[String(y)] || [];
