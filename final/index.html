@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smoke Days in the Puget Sound | GEOG 458 Final Project</title>
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.css" rel="stylesheet">
+  <script src="https://api.mapbox.com/mapbox-gl-js/v3.7.0/mapbox-gl.js"></script>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; display: grid; grid-template-columns: minmax(340px, 34%) 1fr;
+      font: 15px/1.55 Arial, sans-serif; background: #e9eef2; color: #edf4fa; }
+    #sidebar { height: 100vh; overflow-y: auto; padding: 22px 24px 28px; background: #26313d; }
+    h1 { margin: 0 0 4px; font-size: 26px; line-height: 1.2; }
+    h2 { margin: 18px 0 6px; font-size: 22px; }
+    h3 { margin: 22px 0 4px; font-size: 15px; }
+    p { margin: 8px 0; }
+    .byline { color: #c5d0dc; font-size: 13px; margin: 0 0 10px; }
+    .muted, .note { color: #c5d0dc; font-size: 13px; }
+    .note { line-height: 1.45; }
+    a { color: #ffd08a; }
+    #county-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
+    #county-buttons button { padding: 6px 11px; font: inherit; font-size: 13px; color: #edf4fa;
+      background: #33485b; border: 1px solid #91a7ba; border-radius: 999px; cursor: pointer; }
+    #county-buttons button[aria-pressed="true"] { background: #ffb547; color: #26313d; border-color: #ffb547; font-weight: bold; }
+    #county-buttons button:hover { background: #526d84; }
+    #county-buttons button[aria-pressed="true"]:hover { background: #ffc46b; }
+    :focus-visible { outline: 2px solid #ffb547; outline-offset: 2px; }
+    #big-number { color: #ffb547; font-size: 44px; line-height: 1.1; margin: 4px 0 0; }
+    .chart svg { width: 100%; height: auto; display: block; }
+    .chart text { fill: #dce4ed; font-size: 11px; }
+    .chart .domain, .chart .tick line { stroke: #8595a5; }
+    #inset { height: 230px; border-radius: 5px; overflow: hidden; background: #33485b; }
+    .aqi-row { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 8px 0 0; font-size: 12px; color: #dce4ed; }
+    .aqi-row span { display: inline-flex; align-items: center; gap: 5px; }
+    .chip { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0006; display: inline-block; }
+    #map-panel { position: relative; min-width: 0; height: 100vh; color: #26313d; }
+    #map { position: absolute; inset: 0; }
+    #legend { position: absolute; left: 12px; top: 12px; padding: 10px 12px; border-radius: 5px;
+      background: #fffffff2; font-size: 12px; max-width: 270px; line-height: 1.4; }
+    #legend h2 { margin: 0 0 6px; font-size: 13px; }
+    .legend-row { display: flex; align-items: center; gap: 8px; }
+    .swatch { display: inline-block; width: 16px; height: 14px; border: 1px solid #0003; }
+    .legend-sub { margin: 9px 0 4px; font-weight: bold; }
+    .legend-circles { display: flex; align-items: flex-end; gap: 12px; }
+    .legend-circles div { text-align: center; font-size: 11px; }
+    .legend-circles i { display: block; margin: 0 auto 2px; border: 1.5px solid #26313d; border-radius: 50%; background: #fff; }
+    .legend-source { margin: 8px 0 0; color: #4c5265; font-size: 11px; line-height: 1.4; }
+    #timebar { position: absolute; left: 12px; right: 60px; bottom: 28px; display: flex; align-items: center; gap: 12px;
+      padding: 8px 14px; border-radius: 5px; background: #fffffff2; }
+    #play { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #26313d; color: #fff; font-size: 14px; cursor: pointer; }
+    #year-slider { flex: 1; accent-color: #d7301f; }
+    #year-label { min-width: 48px; font-size: 20px; font-weight: bold; text-align: right; }
+    .mapboxgl-popup-content { padding: 10px 12px; color: #26313d; font: 13px/1.5 Arial, sans-serif; border-radius: 5px; pointer-events: none; }
+    .mapboxgl-popup-content strong { display: block; font-size: 14px; margin-bottom: 2px; }
+    .mapboxgl-ctrl-scale { background: #ffffffd9; }
+    @media (max-width: 760px) {
+      body { display: block; } #sidebar { height: auto; } #map-panel { height: 75vh; min-height: 440px; }
+    }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>Smoke Days in the Puget Sound</h1>
+    <p class="byline">By Bamlaku Asmare · GEOG 458, University of Washington · Final project</p>
+    <p>How often does the air reach unhealthy levels for sensitive people? Each county is shaded by its number of days with fine particle pollution (PM2.5) of 35.5 µg/m³ or more at any monitor, from 2015 to 2025. The starting view is 2020, the year of the September smoke event.</p>
+    <p class="muted">Press play or drag the year slider. Hover a county or a monitor for details, click a county to pin it, or click a bar to jump to that year. Click empty map space to go back to all four counties.</p>
+    <div id="county-buttons" role="group" aria-label="Choose a county"></div>
+
+    <div aria-live="polite">
+      <h2 id="placename">Four-county region</h2>
+      <p class="muted"><span id="sel-year">2020</span> · <span id="sel-mode">All counties</span></p>
+      <p id="big-number">—</p>
+      <p class="muted" id="big-label">days at or above 35.5 µg/m³ at any monitor</p>
+      <p id="peak-line" class="muted"></p>
+    </div>
+
+    <h3>Unhealthy days per year</h3>
+    <div class="chart" id="yearly-chart"></div>
+    <p class="note" id="yearly-note"></p>
+
+    <h3 id="daily-title">Daily PM2.5 in 2020</h3>
+    <div class="chart" id="daily-chart"></div>
+    <p class="note" id="daily-note">Highest reading at any monitor each day. Move across the chart to read a day.</p>
+
+    <h3>Highest day on the monitors</h3>
+    <div id="inset" aria-label="Small map of monitors on the highest day"></div>
+    <p class="note" id="inset-note"></p>
+    <div class="aqi-row" id="aqi-row"></div>
+
+    <h3>About the data</h3>
+    <p class="note">Source: U.S. EPA AirData, daily PM2.5 (parameter 88101), 24-hour values, 2015 to 2025. County boundaries: WAcounties.geojson from the GEOG 458 Lab 6 data. A county day counts as unhealthy when any monitor in the county reads 35.5 µg/m³ or more, where EPA's "unhealthy for sensitive groups" category begins (EPA, 2024).</p>
+    <p class="note">Limits: the region has roughly a dozen monitors, and many measure every third day, so a county value reflects only the monitors inside it and misses days nobody measured. Kitsap County has one monitor. Monitors open and close over the years, so year to year changes can come from the network and not only the air. About four in five unhealthy county days fall between July and October, the wildfire smoke season. The rest, mostly in winter, can come from other sources such as wood smoke or stagnant air, and the data cannot tell them apart. This page is not an air quality forecast.</p>
+    <p id="status" class="muted" role="status">Loading map and data…</p>
+  </aside>
+
+  <main id="map-panel" aria-label="Map of unhealthy PM2.5 days by county">
+    <div id="map"></div>
+    <div id="legend"></div>
+    <div id="timebar">
+      <button id="play" type="button" aria-label="Play years">▶</button>
+      <input id="year-slider" type="range" min="2015" max="2025" step="1" value="2020" aria-label="Year">
+      <span id="year-label">2020</span>
+    </div>
+  </main>
+
+  <script>
+    mapboxgl.accessToken = 'pk.eyJ1IjoiYmFtbGFrdSIsImEiOiJjbXZ2Ynk5MG8wMGk2MzVwcDkwN3BzeGdwIn0.btFh3nobZFL_eKPF7FXRjw';
+
+    const YEARS = d3.range(2015, 2026);
+    const THRESH = 35.5;
+    const NO_DATA = '#cfd4d9';
+    const CLASSES = [
+      {min: 0, color: '#f6efe6', label: '0 days'},
+      {min: 1, color: '#fdd49e', label: '1 to 2 days'},
+      {min: 3, color: '#fc8d59', label: '3 to 5 days'},
+      {min: 6, color: '#e34a33', label: '6 to 10 days'},
+      {min: 11, color: '#b30000', label: '11 to 20 days'},
+      {min: 21, color: '#4d0000', label: '21 or more days'}
+    ];
+    // EPA AQI colors and PM2.5 breakpoints (2024 revision)
+    const AQI = [
+      {min: 0, color: '#00e400', label: 'Good'},
+      {min: 9.1, color: '#ffff00', label: 'Moderate'},
+      {min: 35.5, color: '#ff7e00', label: 'Unhealthy for sensitive groups'},
+      {min: 55.5, color: '#ff0000', label: 'Unhealthy'},
+      {min: 125.5, color: '#8f3f97', label: 'Very unhealthy'},
+      {min: 225.5, color: '#7e0023', label: 'Hazardous'}
+    ];
+    const fmtDay = d3.utcFormat('%b %-d, %Y');
+    const dayOf = (year, i) => new Date(Date.UTC(year, 0, 1 + i));
+    const num = d3.format(',');
+
+    const state = {year: 2020, sel: 'ALL', hover: null, playing: false};
+    let counties, monitors, stats, daily;
+    const names = {ALL: 'Four-county region'};
+
+    // Main map: Albers equal-area conic centered on the Puget Sound
+    const map = new mapboxgl.Map({
+      container: 'map', style: 'mapbox://styles/mapbox/light-v11',
+      projection: {name: 'albers', center: [-122.3, 47.6], parallels: [46, 49]},
+      bounds: [[-123.2, 46.8], [-121.0, 48.4]], fitBoundsOptions: {padding: 20}
+    });
+    map.addControl(new mapboxgl.NavigationControl(), 'top-right');
+    map.addControl(new mapboxgl.ScaleControl({unit: 'imperial'}), 'bottom-right');
+    map.on('error', e => {
+      document.getElementById('status').textContent = 'Map error: check the token and connection.';
+      console.error(e.error);
+    });
+
+    // Small map: monitors on the highest day
+    const inset = new mapboxgl.Map({
+      container: 'inset', style: 'mapbox://styles/mapbox/light-v11', interactive: false,
+      attributionControl: false, bounds: [[-123.1, 46.9], [-121.1, 48.3]], fitBoundsOptions: {padding: 8}
+    });
+
+    function classColorExpr(valueExpr) {
+      const step = ['step', valueExpr, CLASSES[0].color];
+      CLASSES.slice(1).forEach(c => step.push(c.min, c.color));
+      return ['case', ['<', valueExpr, 0], NO_DATA, step];
+    }
+    function aqiColor(v) {
+      if (v == null || v < 0) return '#cfd4d9';
+      let c = AQI[0].color;
+      AQI.forEach(a => { if (v >= a.min) c = a.color; });
+      return c;
+    }
+    function aqiExpr(valueExpr) {
+      const step = ['step', valueExpr, AQI[0].color];
+      AQI.slice(1).forEach(a => step.push(a.min, a.color));
+      return ['case', ['<', valueExpr, 0], '#cfd4d9', step];
+    }
+    const effective = () => state.sel !== 'ALL' ? state.sel : (state.hover || 'ALL');
+    const yi = () => YEARS.indexOf(state.year);
+    const yearStat = key => stats[key].years[String(state.year)];
+
+    Promise.all([map.once ? new Promise(r => map.on('load', r)) : null,
+                 new Promise(r => inset.on('load', r)),
+                 d3.json('data/counties.geojson'), d3.json('data/monitors.geojson'),
+                 d3.json('data/county_stats.json'), d3.json('data/daily.json')])
+      .then(([, , c, m, s, d]) => { counties = c; monitors = m; stats = s; daily = d; start(); })
+      .catch(err => {
+        document.getElementById('status').textContent = 'Unable to load the data files: ' + err.message;
+        console.error(err);
+      });
+
+    function start() {
+      counties.features.forEach(f => { names[f.properties.GEOID10] = f.properties.NAME10; });
+
+      // ---- main map layers
+      map.addSource('counties', {type: 'geojson', data: counties, promoteId: 'GEOID10'});
+      map.addSource('monitors', {type: 'geojson', data: monitors, promoteId: 'id'});
+      map.addLayer({id: 'county-fill', type: 'fill', source: 'counties',
+        paint: {'fill-color': classColorExpr(['coalesce', ['feature-state', 'days'], -1]),
+                'fill-opacity': ['case', ['boolean', ['feature-state', 'dim'], false], 0.35, 0.88]}});
+      map.addLayer({id: 'county-line', type: 'line', source: 'counties',
+        paint: {'line-color': '#4c5265', 'line-width': ['case', ['boolean', ['feature-state', 'hover'], false], 3, 1]}});
+      map.addLayer({id: 'county-label', type: 'symbol', source: 'counties',
+        layout: {'text-field': ['get', 'NAME10'], 'text-size': 13, 'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold']},
+        paint: {'text-color': '#26313d', 'text-halo-color': '#ffffffcc', 'text-halo-width': 1.4}});
+      map.addLayer({id: 'monitors', type: 'circle', source: 'monitors',
+        paint: {'circle-radius': ['interpolate', ['linear'], ['coalesce', ['feature-state', 'mean'], 0],
+                                  0, 0, 4, 3, 8, 7, 12, 11, 16, 15],
+                'circle-color': '#ffffff', 'circle-opacity': 0.95,
+                'circle-stroke-color': '#26313d', 'circle-stroke-width': 1.6}});
+
+      // ---- inset layers
+      inset.addSource('counties', {type: 'geojson', data: counties});
+      inset.addSource('monitors', {type: 'geojson', data: monitors, promoteId: 'id'});
+      inset.addLayer({id: 'i-fill', type: 'fill', source: 'counties', paint: {'fill-color': '#ffffff', 'fill-opacity': 0.3}});
+      inset.addLayer({id: 'i-line', type: 'line', source: 'counties', paint: {'line-color': '#4c5265', 'line-width': 1}});
+      inset.addLayer({id: 'i-mon', type: 'circle', source: 'monitors',
+        paint: {'circle-radius': 7, 'circle-color': aqiExpr(['coalesce', ['feature-state', 'v'], -1]),
+                'circle-stroke-color': '#26313d', 'circle-stroke-width': 1.3}});
+
+      buildLegend(); buildButtons(); buildAqiRow(); wireControls(); wireMap();
+      map.fitBounds(d3.geoBounds(counties), {padding: PAD_ALL, duration: 0});
+      render();
+      document.getElementById('status').textContent =
+        monitors.features.length + ' monitors and ' + counties.features.length + ' counties loaded.';
+    }
+
+    // ---------- legend, buttons
+    function buildLegend() {
+      const lg = d3.select('#legend');
+      lg.html('');
+      lg.append('h2').attr('id', 'legend-title');
+      const all = CLASSES.concat([{color: NO_DATA, label: 'No monitor data'}]);
+      const rows = lg.selectAll('.legend-row').data(all).join('div').attr('class', 'legend-row');
+      rows.append('span').attr('class', 'swatch').style('background', d => d.color);
+      rows.append('span').text(d => d.label);
+      lg.append('div').attr('class', 'legend-sub').text('Circle size: yearly average PM2.5');
+      const circ = lg.append('div').attr('class', 'legend-circles');
+      [[4, '4 µg/m³'], [8, '8'], [12, '12']].forEach(([v, t]) => {
+        const r = 3 + (v - 4) * 0.9, d = circ.append('div');
+        d.append('i').style('width', (2 * r) + 'px').style('height', (2 * r) + 'px');
+        d.append('span').text(t);
+      });
+      lg.append('p').attr('class', 'legend-source')
+        .text('Source: EPA AirData daily PM2.5, 2015 to 2025. Albers equal-area projection.');
+    }
+    function buildButtons() {
+      const opts = [['ALL', 'All']].concat(counties.features
+        .map(f => [f.properties.GEOID10, f.properties.NAME10])
+        .sort((a, b) => a[1].localeCompare(b[1])));
+      const wrap = d3.select('#county-buttons');
+      wrap.selectAll('button').data(opts).join('button').attr('type', 'button')
+        .attr('data-key', d => d[0]).text(d => d[1])
+        .on('click', (e, d) => selectCounty(d[0]));
+    }
+    function buildAqiRow() {
+      const row = d3.select('#aqi-row');
+      const items = AQI.slice(0, 5).concat([{color: '#cfd4d9', label: 'No reading'}]);
+      const s = row.selectAll('span').data(items).join('span');
+      s.append('i').attr('class', 'chip').style('background', d => d.color);
+      s.append('span').text(d => d.label);
+    }
+
+    // ---------- controls
+    function setYear(y) { state.year = Math.max(2015, Math.min(2025, y)); render(); }
+    function wireControls() {
+      const slider = document.getElementById('year-slider');
+      slider.addEventListener('input', () => setYear(+slider.value));
+      const play = document.getElementById('play');
+      let timer = null;
+      play.addEventListener('click', () => {
+        state.playing = !state.playing;
+        play.textContent = state.playing ? '❚❚' : '▶';
+        play.setAttribute('aria-label', state.playing ? 'Pause' : 'Play years');
+        clearInterval(timer);
+        if (state.playing) timer = setInterval(() => setYear(state.year >= 2025 ? 2015 : state.year + 1), 1300);
+      });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') selectCounty('ALL'); });
+    }
+    function bboxOf(key) {
+      if (key === 'ALL') return d3.geoBounds(counties);
+      const f = counties.features.find(x => x.properties.GEOID10 === key);
+      return d3.geoBounds(f);
+    }
+    const PAD_ALL = {top: 20, right: 70, bottom: 110, left: 20};
+    function selectCounty(key) {
+      state.sel = key; state.hover = null;
+      map.fitBounds(bboxOf(key), {padding: key === 'ALL' ? PAD_ALL : {top: 50, right: 70, bottom: 120, left: 50}, duration: 900});
+      render();
+    }
+
+    // ---------- map events
+    const popup = new mapboxgl.Popup({closeButton: false, closeOnClick: false, offset: 12, maxWidth: '260px'});
+    let hoveredId = null;
+    function setHover(id) {
+      if (hoveredId === id) return;
+      if (hoveredId) map.setFeatureState({source: 'counties', id: hoveredId}, {hover: false});
+      hoveredId = id;
+      if (id) map.setFeatureState({source: 'counties', id}, {hover: true});
+    }
+    function wireMap() {
+      map.on('mousemove', e => {
+        const mon = map.queryRenderedFeatures(e.point, {layers: ['monitors']})[0];
+        const cty = map.queryRenderedFeatures(e.point, {layers: ['county-fill']})[0];
+        map.getCanvas().style.cursor = cty || mon ? 'pointer' : '';
+        const id = cty ? cty.properties.GEOID10 : null;
+        setHover(id);
+        if (state.sel === 'ALL' && state.hover !== id) { state.hover = id; renderSidebar(); }
+        if (mon) {
+          const p = mon.properties, i = yi();
+          const arr = v => typeof v === 'string' ? JSON.parse(v) : v;
+          const mean = arr(p.mean)[i], days = arr(p.days)[i], unh = arr(p.unhealthy)[i];
+          popup.setLngLat(e.lngLat).setHTML('<strong>' + p.name + '</strong>' + p.county + ' County, ' + state.year + '<br>' +
+            (mean == null ? 'Too few readings this year' : 'Average: ' + mean.toFixed(1) + ' µg/m³<br>' +
+              'Days measured: ' + days + '<br>Days at or above 35.5: ' + unh)).addTo(map);
+        } else if (cty) {
+          const key = cty.properties.GEOID10, ys = yearStat(key);
+          popup.setLngLat(e.lngLat).setHTML('<strong>' + cty.properties.NAMELSAD10 + '</strong>' + state.year + '<br>' +
+            (ys ? 'Unhealthy days: ' + ys.unhealthy + '<br>Highest reading: ' + ys.max.toFixed(1) + ' µg/m³ on ' + fmtDay(dayOf(state.year, ys.peakIdx))
+                : 'No monitor data this year')).addTo(map);
+        } else popup.remove();
+      });
+      map.getCanvas().addEventListener('mouseleave', () => {
+        popup.remove(); setHover(null);
+        if (state.sel === 'ALL' && state.hover) { state.hover = null; renderSidebar(); }
+      });
+      map.on('click', e => {
+        const cty = map.queryRenderedFeatures(e.point, {layers: ['county-fill']})[0];
+        selectCounty(cty ? cty.properties.GEOID10 : 'ALL');
+      });
+    }
+
+    // ---------- rendering
+    function render() {
+      const i = yi(), y = String(state.year);
+      document.getElementById('year-slider').value = state.year;
+      document.getElementById('year-label').textContent = state.year;
+      document.getElementById('legend-title').textContent = 'Unhealthy days in ' + state.year;
+      counties.features.forEach(f => {
+        const key = f.properties.GEOID10, ys = stats[key].years[y];
+        map.setFeatureState({source: 'counties', id: key},
+          {days: ys ? ys.unhealthy : -1, dim: state.sel !== 'ALL' && state.sel !== key});
+      });
+      monitors.features.forEach(f => {
+        const p = f.properties, mean = p.mean[i];
+        map.setFeatureState({source: 'monitors', id: p.id}, {mean: mean == null ? 0 : mean});
+      });
+      document.querySelectorAll('#county-buttons button').forEach(b =>
+        b.setAttribute('aria-pressed', String(b.dataset.key === state.sel)));
+      renderSidebar();
+    }
+
+    function renderSidebar() {
+      const key = effective(), ys = yearStat(key), y = state.year;
+      document.getElementById('placename').textContent = names[key];
+      document.getElementById('sel-year').textContent = y;
+      document.getElementById('sel-mode').textContent = state.sel !== 'ALL' ? 'Pinned county'
+        : state.hover ? 'Hover preview' : 'All counties';
+      document.getElementById('big-number').textContent = ys ? ys.unhealthy : '—';
+      document.getElementById('big-label').textContent = ys
+        ? 'days at or above 35.5 µg/m³ at any monitor (' + ys.monitors + ' monitor' + (ys.monitors === 1 ? '' : 's') + ' reporting)'
+        : 'No monitor data for this county in ' + y;
+      document.getElementById('peak-line').textContent = ys
+        ? 'Highest reading: ' + ys.max.toFixed(1) + ' µg/m³ on ' + fmtDay(dayOf(y, ys.peakIdx)) + ' at ' + ys.peakSite + '.' : '';
+      drawYearly(key); drawDaily(key); drawInset(key);
+    }
+
+    // ---------- chart 1: unhealthy days per year (click a bar to change the year)
+    const yw = 440, yh = 190, ym = {top: 16, right: 12, bottom: 28, left: 34};
+    const ySvg = d3.select('#yearly-chart').append('svg').attr('viewBox', `0 0 ${yw} ${yh}`).attr('role', 'img');
+    const yTitle = ySvg.append('title');
+    const yg = ySvg.append('g').attr('transform', `translate(${ym.left},${ym.top})`);
+    const yx = d3.scaleBand().domain(YEARS).range([0, yw - ym.left - ym.right]).padding(0.18);
+    const yy = d3.scaleLinear().range([yh - ym.top - ym.bottom, 0]);
+    const yxAxis = yg.append('g').attr('transform', `translate(0,${yh - ym.top - ym.bottom})`)
+      .call(d3.axisBottom(yx).tickFormat(d => "'" + String(d).slice(2)).tickSizeOuter(0));
+    const yyAxis = yg.append('g');
+    function drawYearly(key) {
+      const rows = YEARS.map(y => ({year: y, v: stats[key].years[String(y)] ? stats[key].years[String(y)].unhealthy : null}));
+      yy.domain([0, Math.max(4, d3.max(rows, d => d.v) || 0)]).nice();
+      yyAxis.call(d3.axisLeft(yy).ticks(4).tickFormat(d3.format('d')));
+      yg.selectAll('rect.bar').data(rows, d => d.year).join('rect').attr('class', 'bar')
+        .attr('x', d => yx(d.year)).attr('width', yx.bandwidth())
+        .attr('y', d => yy(d.v || 0)).attr('height', d => yy(0) - yy(d.v || 0))
+        .attr('fill', d => d.year === state.year ? '#ffb547' : '#7f95aa')
+        .attr('stroke', d => d.year === state.year ? '#fff' : 'none').style('cursor', 'pointer')
+        .on('click', (e, d) => setYear(d.year))
+        .selectAll('title').data(d => [d]).join('title')
+        .text(d => d.year + ': ' + (d.v == null ? 'no monitor data' : d.v + ' unhealthy days'));
+      yg.selectAll('text.val').data(rows.filter(d => d.v), d => d.year).join('text').attr('class', 'val')
+        .attr('x', d => yx(d.year) + yx.bandwidth() / 2).attr('y', d => yy(d.v) - 3)
+        .attr('text-anchor', 'middle').text(d => d.v);
+      yTitle.text(names[key] + ': unhealthy days per year, 2015 to 2025');
+      const best = d3.greatest(rows.filter(d => d.v != null), d => d.v);
+      document.getElementById('yearly-note').textContent = best
+        ? names[key] + ' peaked in ' + best.year + ' with ' + best.v + ' unhealthy days. The highlighted bar is the year on the map.' : '';
+    }
+
+    // ---------- chart 2: daily PM2.5 for the selected year
+    const dw = 440, dh = 210, dm = {top: 14, right: 14, bottom: 26, left: 38};
+    const dSvg = d3.select('#daily-chart').append('svg').attr('viewBox', `0 0 ${dw} ${dh}`).attr('role', 'img');
+    const dTitle = dSvg.append('title');
+    const dg = dSvg.append('g').attr('transform', `translate(${dm.left},${dm.top})`);
+    const dxs = d3.scaleUtc().range([0, dw - dm.left - dm.right]);
+    const dys = d3.scaleLinear().range([dh - dm.top - dm.bottom, 0]);
+    const dxAxis = dg.append('g').attr('transform', `translate(0,${dh - dm.top - dm.bottom})`);
+    const dyAxis = dg.append('g');
+    const zone = dg.append('rect').attr('fill', '#ff7e00').attr('opacity', 0.16);
+    const thr = dg.append('line').attr('stroke', '#ffb547').attr('stroke-dasharray', '5 4').attr('stroke-width', 1.5);
+    const thrText = dg.append('text').attr('fill', '#ffd08a').style('fill', '#ffd08a').text('35.5 µg/m³');
+    const dline = dg.append('path').attr('fill', 'none').attr('stroke', '#9fc3e8').attr('stroke-width', 1.6);
+    const ddots = dg.append('g');
+    const cross = dg.append('circle').attr('r', 5).attr('fill', 'none').attr('stroke', '#fff').attr('stroke-width', 2).style('display', 'none');
+    let dPoints = [];
+    const dOverlay = dg.append('rect').attr('fill', 'transparent').style('cursor', 'crosshair');
+    dOverlay.on('mousemove', function (e) {
+      if (!dPoints.length) return;
+      const x = d3.pointer(e)[0], t = dxs.invert(x);
+      const p = d3.least(dPoints, q => Math.abs(q.date - t));
+      cross.style('display', null).attr('cx', dxs(p.date)).attr('cy', dys(p.v));
+      document.getElementById('daily-note').textContent = fmtDay(p.date) + ': ' + p.v.toFixed(1) + ' µg/m³'
+        + (p.v >= THRESH ? ' (unhealthy for sensitive groups or worse)' : '');
+    }).on('mouseleave', () => {
+      cross.style('display', 'none');
+      document.getElementById('daily-note').textContent = 'Highest reading at any monitor each day. Move across the chart to read a day.';
+    });
+    function drawDaily(key) {
+      const y = state.year, series = stats[key].daily[String(y)] || [];
+      dPoints = series.map((v, i) => v == null ? null : {date: dayOf(y, i), v}).filter(Boolean);
+      document.getElementById('daily-title').textContent = 'Daily PM2.5 in ' + y + ' (' + names[key] + ')';
+      dxs.domain([new Date(Date.UTC(y, 0, 1)), new Date(Date.UTC(y, 11, 31))]);
+      dys.domain([0, Math.max(45, (d3.max(dPoints, p => p.v) || 0) * 1.08)]).nice();
+      dxAxis.call(d3.axisBottom(dxs).ticks(6).tickFormat(d3.utcFormat('%b')).tickSizeOuter(0));
+      dyAxis.call(d3.axisLeft(dys).ticks(5));
+      const innerW = dw - dm.left - dm.right;
+      zone.attr('x', 0).attr('width', innerW).attr('y', 0).attr('height', Math.max(0, dys(THRESH)));
+      thr.attr('x1', 0).attr('x2', innerW).attr('y1', dys(THRESH)).attr('y2', dys(THRESH));
+      thrText.attr('x', 4).attr('y', dys(THRESH) - 4);
+      dline.attr('d', d3.line().x(p => dxs(p.date)).y(p => dys(p.v))(dPoints));
+      ddots.selectAll('circle').data(dPoints).join('circle').attr('r', 2.1)
+        .attr('cx', p => dxs(p.date)).attr('cy', p => dys(p.v))
+        .attr('fill', p => p.v >= THRESH ? '#ff7e00' : '#9fc3e8');
+      dOverlay.attr('width', innerW).attr('height', dh - dm.top - dm.bottom);
+      dTitle.text('Daily highest PM2.5 reading, ' + names[key] + ', ' + y);
+      cross.style('display', 'none');
+    }
+
+    // ---------- small map: monitors on the highest day
+    function drawInset(key) {
+      const y = state.year, ys = yearStat(key), i = yi();
+      const note = document.getElementById('inset-note');
+      if (!ys) {
+        monitors.features.forEach(f => inset.setFeatureState({source: 'monitors', id: f.properties.id}, {v: -1}));
+        note.textContent = 'No monitor data for this selection.'; return;
+      }
+      let top = null;
+      monitors.features.forEach(f => {
+        const v = daily[f.properties.id][String(y)][ys.peakIdx];
+        inset.setFeatureState({source: 'monitors', id: f.properties.id}, {v: v == null ? -1 : v});
+        if (v != null && (!top || v > top.v)) top = {v, name: f.properties.name};
+      });
+      note.textContent = fmtDay(dayOf(y, ys.peakIdx)) + ' was the highest day for ' + names[key] + ': '
+        + (top ? top.v.toFixed(1) + ' µg/m³ at ' + top.name + '. ' : '')
+        + 'Gray circles had no reading that day.';
+    }
+  </script>
+</body>
+</html>
